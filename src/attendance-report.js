@@ -4,6 +4,7 @@ import { formatTimeSlots } from './time-slots.js'
 const fullDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', timeZone: 'UTC' })
 const shortDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeZone: 'UTC' })
 const asDate = value => new Date(`${value}T12:00:00Z`)
+const eveningClassLabel = 'Cours du soir'
 
 export function buildAttendanceReport({ rows, schools, month, monthLabel, filterSchool, money, hoursLabel }) {
   const summaries = Object.entries(schools)
@@ -19,7 +20,10 @@ export function buildAttendanceReport({ rows, schools, month, monthLabel, filter
       summary.count++
       summary.hours += duration
       summary.cents += cents
-      return { date: row.date, school: row.school, duration, slots: formatTimeSlots(row.slots), rate: summary.rate, cents }
+      return {
+        date: row.date, school: row.school, duration, slots: formatTimeSlots(row.slots),
+        rate: summary.rate, cents, eveningClass: row.eveningClass === true,
+      }
     })
   const totals = summaries.reduce((total, summary) => ({
     count: total.count + summary.count,
@@ -39,6 +43,7 @@ export function attendanceReportText(report) {
     fullDate.format(asDate(entry.date)),
     entry.school,
     entry.slots || 'Horaire non renseigné',
+    ...(entry.eveningClass ? [eveningClassLabel] : []),
     report.hoursLabel(entry.duration),
     report.money(entry.cents / 100),
   ].join(' · '))
@@ -61,16 +66,16 @@ export async function buildAttendanceWorkbook(report) {
     ['TOTAL', report.totals.count, report.totals.hours, '', report.totals.cents / 100],
   ]
   const data = [
-    ['Date', 'Établissement', 'Durée (h)', 'Tarif horaire (DH)', 'Honoraires (DH)', 'Horaires'],
+    ['Date', 'Établissement', 'Durée (h)', 'Tarif horaire (DH)', 'Honoraires (DH)', 'Horaires', eveningClassLabel],
     ...report.entries.map(entry => [
-      entry.date, entry.school, entry.duration, entry.rate, entry.cents / 100, entry.slots,
+      entry.date, entry.school, entry.duration, entry.rate, entry.cents / 100, entry.slots, entry.eveningClass ? 'Oui' : '',
     ]),
   ]
 
   const summarySheet = XLSX.utils.aoa_to_sheet(summary)
   summarySheet['!cols'] = [22, 27, 10, 16, 15].map(wch => ({ wch }))
   const attendanceSheet = XLSX.utils.aoa_to_sheet(data)
-  attendanceSheet['!cols'] = [14, 17, 12, 20, 19, 40].map(wch => ({ wch }))
+  attendanceSheet['!cols'] = [14, 17, 12, 20, 19, 40, 17].map(wch => ({ wch }))
   for (let index = 2; index <= data.length; index++) {
     attendanceSheet[`C${index}`].z = '0.00'
     attendanceSheet[`E${index}`].z = '0.00'
@@ -79,7 +84,7 @@ export async function buildAttendanceWorkbook(report) {
     summarySheet[`C${index}`].z = '0.00'
     summarySheet[`E${index}`].z = '0.00'
   }
-  attendanceSheet['!autofilter'] = { ref: `A1:F${data.length}` }
+  attendanceSheet['!autofilter'] = { ref: `A1:G${data.length}` }
   XLSX.utils.book_append_sheet(workbook, summarySheet, 'Récapitulatif')
   XLSX.utils.book_append_sheet(workbook, attendanceSheet, 'Présences filtrées')
   return { XLSX, workbook }
@@ -150,18 +155,21 @@ export async function buildAttendancePdf(report) {
   for (const entry of report.entries) {
     const slots = wrapSlots(entry.slots, font, 184)
     slots.forEach((slot, index) => {
-      const nextPage = y < 66
+      const firstLine = index === 0
+      const eveningClass = firstLine && entry.eveningClass
+      const nextPage = y < (eveningClass ? 80 : 66)
       if (nextPage) addPage()
-      if (index === 0 || nextPage) {
+      if (firstLine || nextPage) {
         draw(shortDate.format(asDate(entry.date)), left, y)
         draw(entry.school, 112, y)
       }
+      if (eveningClass) draw(eveningClassLabel, 112, y - 11, { size: 8, color: green })
       draw(slot, timeColumn, y)
-      if (index === 0) {
+      if (firstLine) {
         draw(report.hoursLabel(entry.duration), 444, y, { alignRight: true })
         draw(report.money(entry.cents / 100), right, y, { alignRight: true })
       }
-      y -= 14
+      y -= eveningClass && slots.length === 1 ? 26 : 14
     })
     rule(y + 5)
     y -= 8

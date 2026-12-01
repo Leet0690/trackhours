@@ -14,6 +14,7 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
   const dialogRef = useRef(null)
   const [school, setSchool] = useState(draft.school)
   const [date, setDate] = useState(draft.date)
+  const [eveningClass, setEveningClass] = useState(row?.eveningClass === true)
   const [duration, setDuration] = useState(String(row?.duration ?? '1.5'))
   const [slots, setSlots] = useState(() => row
     ? normalizeTimeSlots(row.slots) ?? []
@@ -73,6 +74,7 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
 
     const item = { id: row?.id ?? crypto.randomUUID(), school, date, duration: hours }
     if (mode === 'slots') item.slots = normalizeTimeSlots(slots)
+    if (eveningClass) item.eveningClass = true
     setSaving(true)
     setError('')
     try {
@@ -106,6 +108,10 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
       <label className="form-label" htmlFor="date">Date de présence</label>
       <input className="form-input" id="date" type="date" required max={today} value={date}
         onChange={event => updateContext(school, event.target.value)} disabled={saving} />
+      <label className="attendance-evening-field">
+        <input type="checkbox" checked={eveningClass} onChange={event => setEveningClass(event.target.checked)} disabled={saving} />
+        <span>Cours du soir</span>
+      </label>
       <span className="form-label">Durée ou horaires</span>
       <div className="duration-choices attendance-duration-choices">
         {[

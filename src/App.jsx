@@ -273,13 +273,14 @@ function Workspace({ account, accountFailed, sharedUid, sharedReady, pairingNoti
     setToast(editing ? 'Présence mise à jour.' : 'Présence ajoutée.')
   }
 
-  async function confirmSession({ school, date }) {
+  async function confirmSession({ school, date, eveningClass }) {
     const plan = getScheduledSession(forecastSettings, school, date)
     if (!canEdit || attendanceState !== 'ready' || forecastState !== 'ready' || !plan || date > today()) {
       throw new Error('app/session-unavailable')
     }
     const item = { id: crypto.randomUUID(), school, date, duration: plan.duration }
     if (plan.slots.length) item.slots = plan.slots
+    if (eveningClass === true) item.eveningClass = true
     await confirmPlannedAttendance(uid, item)
   }
 
@@ -374,6 +375,7 @@ function Workspace({ account, accountFailed, sharedUid, sharedReady, pairingNoti
               <td data-label="Date">
                 <span className="date-cell">{dateLabel(row.date)}</span>
                 {row.slots?.length > 0 && <span className="attendance-time">{formatTimeSlots(row.slots)}</span>}
+                {row.eveningClass === true && <span className="attendance-evening-tag">Cours du soir</span>}
               </td>
               <td data-label="Établissement"><span className="school-pill"><i style={{ background: schools[row.school].color }} />{row.school}</span></td>
               <td data-label="Durée"><span className="duration-cell"><Clock3 size={14} />{hoursLabel(row.duration)}</span></td>

@@ -83,6 +83,42 @@
   white-space: normal;
 }
 
+.attendance-evening-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  color: #485950;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.attendance-evening-field input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.attendance-evening-calendar {
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.attendance-evening-tag {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #eeeaf7;
+  color: #51416b;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 @media (max-width: 650px) {
   .history-header {
     align-items: flex-start;

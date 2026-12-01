@@ -64,6 +64,7 @@ function DayMarkers({ day }) {
 }
 
 function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onConfirm, onOpenAttendance }) {
+  const [eveningClass, setEveningClass] = useState(false)
   const { school, slots, duration } = session
   const time = formatTimeSlots(slots)
 
@@ -77,6 +78,12 @@ function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onC
         {time && <span>{time}</span>}
         <span>{hoursFormatter.format(duration)} h</span>
       </div>
+      {recorded && session.eveningClass === true && <span className="attendance-evening-tag">Cours du soir</span>}
+      {!recorded && canEdit && !saved && <label className="attendance-evening-field attendance-evening-calendar">
+        <input type="checkbox" aria-label={`Cours du soir · ${school}`} checked={eveningClass}
+          onChange={event => setEveningClass(event.target.checked)} disabled={Boolean(pendingSchool)} />
+        <span>Cours du soir</span>
+      </label>}
     </div>
     {canEdit && (recorded ? <button
       type="button"
@@ -90,7 +97,7 @@ function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onC
       className="primary-button work-calendar-confirm"
       aria-label={`Séance effectuée · ${school}`}
       disabled={Boolean(pendingSchool) || saved}
-      onClick={() => onConfirm(session)}
+      onClick={() => onConfirm({ ...session, eveningClass })}
     >
       <Check size={14} aria-hidden="true" />
       {saved ? 'Enregistrée' : pendingSchool === school ? 'Enregistrement…' : 'Séance effectuée'}
@@ -239,7 +246,7 @@ export default function WorkCalendar({ month, setMonth, rows, settings, schools,
               onOpenAttendance={onOpenAttendance}
             />)}
             {selected.planned.map(session => <CalendarSession
-              key={session.school}
+              key={`${session.date}-${session.school}`}
               session={session}
               canEdit={canEdit && session.date <= today}
               pendingSchool={pendingSchool}
