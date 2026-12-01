@@ -1,19 +1,94 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, CalendarOff, Clock3, Plus, Trash2, TrendingUp } from 'lucide-react'
-import { calculateMonthlyForecast, defaultForecastSettings, moroccoFixedHolidays, weekdayIds, weekdayLabels } from './forecast'
+import { calculateMonthlyForecast, defaultForecastSettings, holidayEndDate, holidayIntersectsMonth, moroccoFixedHolidays, weekdayIds, weekdayLabels } from './forecast'
+import TimeSlotsEditor from './TimeSlotsEditor'
+import { normalizeTimeSlots, timeSlotsDuration } from './time-slots'
 
 const today = () => {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-const dateLabel = value => new Date(`${value}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+const dateLabel = (value, showYear) => new Date(`${value}T12:00:00`).toLocaleDateString('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  year: showYear ? 'numeric' : undefined,
+})
+const emptyHolidayForm = { date: '', endDate: '', name: '', school: 'Tous' }
+const invalidEndDate = 'La date de fin doit être égale ou postérieure à la date de début.'
+const fullWeekdayLabels = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche']
+const decimalHours = new Intl.NumberFormat('fr-MA', { maximumFractionDigits: 2 })
 
-export default function ForecastPage({ rows, month, setMonth, schools, money, settings, onSettingsChange }) {
-  const [holidayForm, setHolidayForm] = useState({ date: '', name: '', school: 'Tous' })
+function HolidayDates({ holiday }) {
+  const endDate = holidayEndDate(holiday)
+  const showYear = holiday.date.slice(0, 4) !== endDate.slice(0, 4)
+  const start = <time dateTime={holiday.date}>{dateLabel(holiday.date, showYear)}</time>
+  return <span className="holiday-date">
+    {holiday.date === endDate ? start : <>
+      <span>Du {start}</span>
+      <span>au <time dateTime={endDate}>{dateLabel(endDate, showYear)}</time></span>
+    </>}
+  </span>
+}
+
+function WeeklySlotsForm({ savedSlots, onSave, readOnly }) {
+  const [draft, setDraft] = useState(null)
+  const [error, setError] = useState('')
+  const slots = draft ?? savedSlots
+  const duration = timeSlotsDuration(slots)
+
+  function submit(event) {
+    event.preventDefault()
+    const normalized = normalizeTimeSlots(slots)
+    if (!normalized) {
+      setError('Renseignez des heures de début et de fin dans l’ordre, sans chevauchement.')
+      return
+    }
+    onSave(normalized)
+    setDraft(null)
+    setError('')
+  }
+
+  return <form onSubmit={submit}>
+    <TimeSlotsEditor slots={slots} onChange={next => { setDraft(next); setError('') }} readOnly={readOnly} error={error} />
+    {duration > 0 && <p className="time-slots-summary">{decimalHours.format(duration)} h par jour</p>}
+    {!readOnly && draft !== null && <button type="submit" className="primary-button weekly-time-save">Enregistrer les créneaux</button>}
+  </form>
+}
+
+function WeeklyTimeSlots({ school, schedule, onSave, readOnly }) {
+  const [chosenDay, setChosenDay] = useState(null)
+  const activeDays = weekdayIds.filter(day => schedule.weekdays.includes(day))
+  const visibleDays = readOnly
+    ? activeDays.filter(day => normalizeTimeSlots(schedule.timeSlotsByDay?.[day])?.length)
+    : activeDays
+  const day = visibleDays.includes(chosenDay) ? chosenDay : visibleDays[0]
+
+  if (readOnly && visibleDays.length === 0) return null
+
+  return <details className="weekly-time-slots">
+    <summary>Créneaux récurrents</summary>
+    {day === undefined ? <p className="time-slots-summary">Activez un jour du planning pour ajouter ses créneaux.</p> : <>
+      <label className="form-label" htmlFor={`weekly-slots-${school}`}>Jour des créneaux</label>
+      <select className="form-input" id={`weekly-slots-${school}`} value={day} onChange={event => setChosenDay(Number(event.target.value))}>
+        {visibleDays.map(weekday => <option value={weekday} key={weekday}>{fullWeekdayLabels[weekdayIds.indexOf(weekday)]}</option>)}
+      </select>
+      <WeeklySlotsForm
+        key={day}
+        savedSlots={normalizeTimeSlots(schedule.timeSlotsByDay?.[day]) ?? []}
+        onSave={slots => onSave(day, slots)}
+        readOnly={readOnly}
+      />
+    </>}
+  </details>
+}
+
+export default function ForecastPage({ rows, month, setMonth, schools, money, settings, onSettingsChange, readOnly = false }) {
+  const [holidayForm, setHolidayForm] = useState(emptyHolidayForm)
+  const [holidayError, setHolidayError] = useState('')
   const forecast = useMemo(() => calculateMonthlyForecast({ month, today: today(), rows, settings, schools }), [month, rows, settings, schools])
   const nationalHolidays = useMemo(() => moroccoFixedHolidays(Number(month.slice(0, 4))).filter(day => day.date.startsWith(month)), [month])
-  const customHolidays = useMemo(() => settings.holidays.filter(day => day.date.startsWith(month)), [settings.holidays, month])
+  const customHolidays = useMemo(() => settings.holidays.filter(day => holidayIntersectsMonth(day, month)), [settings.holidays, month])
   const holidayList = [...nationalHolidays, ...customHolidays].sort((a, b) => a.date.localeCompare(b.date))
   const totals = forecast.reduce((total, school) => ({
     actual: total.actual + school.actualAmount,
@@ -22,9 +97,21 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
     days: total.days + school.expectedDays,
   }), { actual: 0, projected: 0, total: 0, days: 0 })
 
-  function updateSchool(name, changes) {
+  function updateSchool(name, changes, persist = true) {
     const current = settings.schools[name] || defaultForecastSettings.schools[name]
-    onSettingsChange({ ...settings, schools: { ...settings.schools, [name]: { ...current, ...changes } } })
+    onSettingsChange({ ...settings, schools: { ...settings.schools, [name]: { ...current, ...changes } } }, persist)
+  }
+
+  function changeHours(name, schedule, day, value) {
+    const hours = value === '' ? '' : Math.min(24, Math.max(0, Number(value)))
+    updateSchool(name, { hoursByDay: { ...schedule.hoursByDay, [day]: hours } }, hours !== '')
+  }
+
+  function changeWeeklySlots(name, schedule, day, slots) {
+    const timeSlotsByDay = { ...schedule.timeSlotsByDay }
+    if (slots.length) timeSlotsByDay[day] = slots
+    else delete timeSlotsByDay[day]
+    updateSchool(name, { timeSlotsByDay })
   }
 
   function toggleWeekday(name, weekday) {
@@ -38,14 +125,33 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
     updateSchool(name, { weekdays, hoursByDay })
   }
 
+  function updateHolidayForm(changes) {
+    setHolidayForm(current => ({ ...current, ...changes }))
+    setHolidayError('')
+  }
+
+  function changeHolidayStart(date) {
+    const { date: previousStart, endDate } = holidayForm
+    updateHolidayForm({ date, endDate: !endDate || endDate === previousStart ? date : endDate })
+  }
+
   function addHoliday(event) {
     event.preventDefault()
-    const knownNationalHolidays = moroccoFixedHolidays(Number(holidayForm.date.slice(0, 4)))
-    const sameDate = [...knownNationalHolidays, ...settings.holidays].some(day => day.date === holidayForm.date && (day.school === holidayForm.school || day.school === 'Tous' || holidayForm.school === 'Tous'))
-    if (!holidayForm.date || sameDate) return
-    onSettingsChange({ ...settings, holidays: [...settings.holidays, { ...holidayForm, name: holidayForm.name.trim() || 'Fermeture de l’établissement', id: crypto.randomUUID() }] })
-    setMonth(holidayForm.date.slice(0, 7))
-    setHolidayForm({ date: '', name: '', school: holidayForm.school })
+    const { date, endDate, name, school } = holidayForm
+    if (!date || !endDate) return
+    if (endDate < date) return setHolidayError(invalidEndDate)
+
+    const knownNationalHolidays = moroccoFixedHolidays(Number(date.slice(0, 4)))
+    const duplicate = [...knownNationalHolidays, ...settings.holidays].some(day =>
+      day.date === date && holidayEndDate(day) === endDate && (day.school === school || day.school === 'Tous')
+    )
+    if (duplicate) return setHolidayError('Une fermeture couvre déjà ces dates pour cet établissement.')
+
+    const holiday = { date, endDate, name: name.trim() || 'Fermeture de l’établissement', school, id: crypto.randomUUID() }
+    onSettingsChange({ ...settings, holidays: [...settings.holidays, holiday] })
+    setMonth(date.slice(0, 7))
+    setHolidayForm({ ...emptyHolidayForm, school })
+    setHolidayError('')
   }
 
   function removeHoliday(id) {
@@ -72,32 +178,50 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
         return <article className="panel forecast-school-card" key={item.name}>
           <div className="forecast-school-title"><span className="school-icon" style={{ background: info.soft, color: info.color }}>{item.name.slice(0, 2)}</span><div><h2>{item.name}</h2><span>{item.rate} DH / heure</span></div><div className="forecast-total">{money(item.totalAmount)}<small>estimés</small></div></div>
           <div className="forecast-breakdown"><div><span>Jours travaillés prévus</span><b>{item.workDays}</b></div><div><span>Jours à venir comptés</span><b>{item.expectedDays}</b></div><div><span>Honoraires enregistrés</span><b>{money(item.actualAmount)}</b></div></div>
-          <div className="forecast-settings"><div className="forecast-setting-title"><span><Clock3 size={14} /> Planning hebdomadaire</span><small>Activez les jours et réglez leurs heures</small></div><div className="weekday-picker" aria-label={`Planning hebdomadaire pour ${item.name}`}>
+          <div className="forecast-settings"><div className="forecast-setting-title"><span><Clock3 size={14} /> Planning hebdomadaire</span>{!readOnly && <small>Activez les jours et réglez leurs heures</small>}</div><div className="weekday-picker" aria-label={`Planning hebdomadaire pour ${item.name}`}>
             {weekdayLabels.map((label, index) => {
               const day = weekdayIds[index]
               const selected = schedule.weekdays.includes(day)
-              const hours = schedule.hoursByDay?.[day] ?? 0
+              const slotHours = timeSlotsDuration(schedule.timeSlotsByDay?.[day])
+              const hasSlots = slotHours > 0
+              const hours = hasSlots ? Number(slotHours.toFixed(2)) : schedule.hoursByDay?.[day] ?? 0
               return <div className={selected ? 'weekday-plan selected' : 'weekday-plan'} key={label}>
-                <button type="button" className="weekday-chip" aria-pressed={selected} onClick={() => toggleWeekday(item.name, day)}>{label}</button>
-                {selected ? <label className="weekday-hours"><input type="number" min="0" max="24" step="0.25" value={hours} aria-label={`${label}, heures prévues à ${item.name}`} onChange={event => updateSchool(item.name, { hoursByDay: { ...schedule.hoursByDay, [day]: event.target.value === '' ? '' : Math.min(24, Math.max(0, Number(event.target.value))) } })} onBlur={() => { if (hours === '') updateSchool(item.name, { hoursByDay: { ...schedule.hoursByDay, [day]: 0 } }) }} /><small>h</small></label> : <span className="weekday-off">—</span>}
+                <button type="button" className="weekday-chip" aria-pressed={selected} disabled={readOnly} onClick={() => toggleWeekday(item.name, day)}>{label}</button>
+                {selected ? <label className="weekday-hours"><input type="number" min="0" max="24" step={hasSlots ? 'any' : '0.25'} value={hours} aria-label={`${label}, heures prévues à ${item.name}`} disabled={readOnly || hasSlots} onChange={event => changeHours(item.name, schedule, day, event.target.value)} onBlur={() => { if (hours === '') changeHours(item.name, schedule, day, '0') }} /><small>h</small></label> : <span className="weekday-off">—</span>}
               </div>
             })}
           </div>
+          <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots) => changeWeeklySlots(item.name, schedule, day, slots)} readOnly={readOnly} />
           </div>
         </article>
       })}
     </section>
 
     <section className="panel holiday-panel">
-      <div className="holiday-heading"><div><h2>Jours fériés et fermetures</h2><p>Les jours nationaux fixes sont exclus automatiquement. Ajoutez les fermetures propres aux écoles et les fêtes mobiles.</p></div><span className="holiday-icon"><CalendarOff size={17} /></span></div>
-      <form className="holiday-form" onSubmit={addHoliday}>
-        <label><span>Date</span><input type="date" required value={holidayForm.date} onChange={event => setHolidayForm({ ...holidayForm, date: event.target.value })} /></label>
-        <label><span>Nom (facultatif)</span><input type="text" maxLength="60" placeholder="Ex. vacances scolaires" value={holidayForm.name} onChange={event => setHolidayForm({ ...holidayForm, name: event.target.value })} /></label>
-        <label><span>Établissement</span><select value={holidayForm.school} onChange={event => setHolidayForm({ ...holidayForm, school: event.target.value })}><option value="Tous">Les deux écoles</option>{Object.keys(schools).map(name => <option key={name}>{name}</option>)}</select></label>
+      <div className="holiday-heading"><div><h2>Jours fériés et fermetures</h2><p>Les jours nationaux fixes sont exclus automatiquement.{!readOnly && ' Ajoutez les vacances scolaires, les autres fermetures et les fêtes mobiles.'}</p></div><span className="holiday-icon"><CalendarOff size={17} /></span></div>
+      {!readOnly && <form className="holiday-form" onSubmit={addHoliday}>
+        <label><span>Date de début</span><input type="date" required value={holidayForm.date} onChange={event => changeHolidayStart(event.target.value)} /></label>
+        <label><span>Date de fin</span><input
+          type="date"
+          required
+          min={holidayForm.date || undefined}
+          value={holidayForm.endDate}
+          onChange={event => updateHolidayForm({ endDate: event.target.value })}
+          onInvalid={event => { if (event.currentTarget.validity.rangeUnderflow) setHolidayError(invalidEndDate) }}
+          aria-describedby={holidayError ? 'holiday-form-error' : undefined}
+        /></label>
+        <label><span>Nom (facultatif)</span><input type="text" maxLength="60" placeholder="Ex. vacances scolaires" value={holidayForm.name} onChange={event => updateHolidayForm({ name: event.target.value })} /></label>
+        <label><span>Établissement</span><select value={holidayForm.school} onChange={event => updateHolidayForm({ school: event.target.value })}><option value="Tous">Les deux écoles</option>{Object.keys(schools).map(name => <option key={name}>{name}</option>)}</select></label>
         <button className="holiday-add" type="submit"><Plus size={16} /> Ajouter</button>
-      </form>
+        {holidayError && <p id="holiday-form-error" className="holiday-form-error" role="alert">{holidayError}</p>}
+      </form>}
       <div className="holiday-list-title">Jours non travaillés en {monthHeading}</div>
-      {holidayList.length ? <div className="holiday-list">{holidayList.map((holiday, index) => <div className="holiday-row" key={holiday.id || `${holiday.date}-${holiday.name}-${index}`}><span className="holiday-date">{dateLabel(holiday.date)}</span><span className="holiday-name">{holiday.name}{holiday.national && <small>Jour férié national</small>}</span><span className="holiday-school">{holiday.school === 'Tous' ? 'Les deux écoles' : holiday.school}</span>{holiday.national ? <span className="holiday-auto">Automatique</span> : <button type="button" className="holiday-remove" title="Supprimer cette fermeture" aria-label={`Supprimer ${holiday.name}`} onClick={() => removeHoliday(holiday.id)}><Trash2 size={15} /></button>}</div>)}</div> : <div className="holiday-empty">Aucun jour férié mobile ou fermeture ajouté pour ce mois.</div>}
+      {holidayList.length ? <div className="holiday-list">{holidayList.map((holiday, index) => <div className="holiday-row" key={holiday.id || `${holiday.date}-${holiday.name}-${index}`}>
+        <HolidayDates holiday={holiday} />
+        <span className="holiday-name">{holiday.name}{holiday.national && <small>Jour férié national</small>}</span>
+        <span className="holiday-school">{holiday.school === 'Tous' ? 'Les deux écoles' : holiday.school}</span>
+        {holiday.national ? <span className="holiday-auto">Automatique</span> : !readOnly && <button type="button" className="holiday-remove" title="Supprimer cette fermeture" aria-label={`Supprimer ${holiday.name}`} onClick={() => removeHoliday(holiday.id)}><Trash2 size={15} /></button>}
+      </div>)}</div> : <div className="holiday-empty">Aucun jour férié mobile ou fermeture ajouté pour ce mois.</div>}
     </section>
 
     <p className="forecast-note">La prévision utilise les présences enregistrées, les jours sélectionnés, les jours fériés et vos heures prévues par journée. Vérifiez les fêtes mobiles et les calendriers propres à chaque école.</p>

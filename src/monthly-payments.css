@@ -1,0 +1,354 @@
+.monthly-payments {
+  margin-bottom: 17px;
+  padding: 16px 19px 0;
+}
+
+.monthly-payment-heading {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.monthly-payment-heading h2 {
+  margin: 0;
+}
+
+.monthly-payment-month {
+  flex: 0 0 auto;
+  font-size: 10px;
+}
+
+.monthly-payment-month:focus-within {
+  outline: 2px solid #78a28c;
+  outline-offset: 2px;
+}
+
+.monthly-payment-month .month-text {
+  max-width: none;
+  text-transform: capitalize;
+}
+
+.monthly-payment-row {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(244px, 1.7fr) minmax(74px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.monthly-payment-school {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.monthly-payment-school .school-icon {
+  flex: 0 0 auto;
+}
+
+.monthly-payment-school h3 {
+  margin: 0 0 3px;
+  color: #34413b;
+  font-size: 11px;
+}
+
+.monthly-payment-state {
+  display: block;
+  color: #65746b;
+  font-size: 10px;
+}
+
+.monthly-payment-state[data-state='partial'] {
+  color: #8d5d31;
+}
+
+.monthly-payment-state[data-state='paid'] {
+  color: #366c60;
+  font-weight: 700;
+}
+
+.monthly-payment-amounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.monthly-payment-amounts dt {
+  color: #68776e;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.monthly-payment-amounts dd {
+  margin: 4px 0 0;
+  color: #34413b;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.monthly-payment-amounts div:last-child dd {
+  color: #366c60;
+}
+
+.monthly-payment-action {
+  justify-self: end;
+  height: 32px;
+  padding: 0 10px;
+}
+
+.monthly-payment-notice {
+  margin: 12px 0 0;
+  padding-bottom: 14px;
+  color: #68776e;
+  font-size: 11px;
+}
+
+.modal.monthly-payment-dialog {
+  width: min(428px, calc(100% - 32px));
+  border: 1px solid #edf0eb;
+  color: var(--ink);
+}
+
+.monthly-payment-dialog::backdrop {
+  background: #17251f66;
+  backdrop-filter: blur(3px);
+}
+
+.monthly-payment-dialog .modal-head {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.monthly-payment-dialog .modal-head h2 {
+  margin: 4px 0 0;
+}
+
+.monthly-payment-dialog .close-button {
+  flex: 0 0 30px;
+}
+
+.monthly-payment-context {
+  margin: 0;
+  color: #68776e;
+  font-size: 11px;
+}
+
+.monthly-payment-dialog .monthly-payment-amounts {
+  padding: 11px;
+  border-radius: 8px;
+  background: #f5f8f4;
+}
+
+.monthly-payment-dialog .form-input {
+  font-size: 16px;
+}
+
+.monthly-payment-hint,
+.monthly-payment-dialog .monthly-payment-error {
+  margin: 7px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.monthly-payment-hint {
+  color: #68776e;
+}
+
+.monthly-payment-error {
+  color: #853d34;
+}
+
+.monthly-payment-dialog-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.monthly-payment-switch {
+  min-height: 30px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  font-size: 11px;
+  text-decoration: underline;
+}
+
+.monthly-payment-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.monthly-payment-history {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.monthly-payment-history summary {
+  width: fit-content;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.monthly-payment-history summary:focus-visible {
+  outline: 2px solid #78a28c;
+  outline-offset: 3px;
+}
+
+.payment-history-list,
+.outstanding-months {
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.payment-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  color: #34413b;
+  font-size: 11px;
+}
+
+.payment-history-item > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.payment-history-item > strong {
+  white-space: nowrap;
+}
+
+.payment-history-item time,
+.payment-history-item span {
+  color: #68776e;
+  font-size: 10px;
+}
+
+.payment-history-reference {
+  overflow-wrap: anywhere;
+}
+
+.outstanding-balances {
+  margin-bottom: 17px;
+  padding: 16px 19px 0;
+}
+
+.outstanding-school-totals,
+.outstanding-month-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 6px 18px;
+  margin: 0;
+}
+
+.outstanding-school-totals {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f5f8f4;
+}
+
+.outstanding-school-totals dt,
+.outstanding-month-amounts dt {
+  color: #68776e;
+  font-size: 10px;
+}
+
+.outstanding-school-totals dd,
+.outstanding-month-amounts dd {
+  margin: 3px 0 0;
+  color: #366c60;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.outstanding-months li {
+  display: grid;
+  grid-template-columns: minmax(92px, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.outstanding-month-label {
+  color: #34413b;
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.outstanding-month-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 29px;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .monthly-payment-row {
+    grid-template-columns: minmax(110px, 1fr) minmax(205px, 1.7fr) minmax(64px, auto);
+    gap: 8px;
+  }
+}
+
+@media (max-width: 580px) {
+  .monthly-payments {
+    padding-inline: 13px;
+  }
+
+  .outstanding-balances {
+    padding-inline: 13px;
+  }
+
+  .monthly-payment-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    padding-block: 10px;
+  }
+
+  .monthly-payment-row .monthly-payment-amounts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .monthly-payment-action {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 420px) {
+  .monthly-payment-details {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .outstanding-months li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .outstanding-month-amounts {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .outstanding-month-action {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

@@ -1,0 +1,106 @@
+.time-slots-editor {
+  min-inline-size: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.time-slots-editor legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: #59675f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.time-slot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 31px;
+  align-items: end;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+
+.time-slot-row label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #66746b;
+  font-size: 10px;
+}
+
+.time-slot-row .form-input {
+  min-width: 0;
+  height: 34px;
+  padding-inline: 7px;
+  font-size: 12px;
+}
+
+.time-slot-remove {
+  display: grid;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #748478;
+}
+
+.time-slot-remove:hover {
+  background: #fbefed;
+  color: #a15348;
+}
+
+.time-slot-add {
+  display: inline-flex;
+  height: 31px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+}
+
+.time-slots-summary,
+.time-slots-error {
+  margin: 7px 0 0;
+  color: #66746b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.time-slots-error {
+  color: #984235;
+}
+
+.weekly-time-slots {
+  margin-top: 11px;
+}
+
+.weekly-time-slots > summary {
+  width: fit-content;
+  color: #3d6657;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.weekly-time-slots .form-label {
+  margin: 9px 0 5px;
+}
+
+.weekly-time-slots select {
+  width: min(100%, 170px);
+  height: 32px;
+}
+
+.weekly-time-slots .time-slots-summary {
+  margin-bottom: 8px;
+}
+
+.weekly-time-slots .weekly-time-save {
+  height: 31px;
+  margin-top: 8px;
+}
+
+.weekly-time-slots .weekly-time-save:disabled {
+  cursor: default;
+}

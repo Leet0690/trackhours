@@ -5,5 +5,5 @@
     "rewrites": [{ "source": "**", "destination": "/index.html" }]
   },
   "firestore": { "rules": "firestore.rules" },
-  "auth": { "providers": { "anonymous": true } }
+  "auth": { "providers": { "anonymous": true, "emailPassword": true } }
 }

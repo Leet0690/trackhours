@@ -1,0 +1,123 @@
+.account-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid #e2e9e3;
+  border-radius: 8px;
+  background: #fff;
+  color: #48695b;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.account-button:hover {
+  background: #edf4ee;
+}
+
+.modal.account-dialog {
+  width: min(428px, calc(100% - 32px));
+  border: 1px solid #edf0eb;
+  color: var(--ink);
+}
+
+.account-dialog::backdrop {
+  background: #17251f66;
+  backdrop-filter: blur(3px);
+}
+
+.account-dialog .modal-head {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.account-dialog .modal-head h2 {
+  margin: 0;
+}
+
+.account-dialog .close-button {
+  flex: 0 0 30px;
+}
+
+.account-dialog .form-input {
+  font-size: 16px;
+}
+
+.account-dialog p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #59675f;
+  overflow-wrap: anywhere;
+}
+
+.account-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 16px 0;
+}
+
+.account-modes button {
+  min-height: 38px;
+  padding: 6px;
+  border: 1px solid #e6ebe6;
+  border-radius: 8px;
+  background: #fff;
+  color: #526058;
+  font-size: 11px;
+}
+
+.account-modes button[aria-pressed='true'] {
+  border-color: #91b4a1;
+  background: #eef5f0;
+  color: #315e54;
+  font-weight: 700;
+}
+
+.account-dialog p.account-notice,
+.account-dialog p.account-error,
+.account-dialog p.account-status {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.account-dialog p.account-notice {
+  background: #f8f3e8;
+  color: #644f2d;
+}
+
+.account-dialog .primary-button[aria-describedby='account-sign-in-notice'] {
+  cursor: not-allowed;
+}
+
+.account-dialog p.account-hint,
+.account-reset {
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+
+.account-reset {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  text-decoration: underline;
+}
+
+.account-dialog p.account-error,
+.account-dialog p.account-status {
+  margin: 12px 0 0;
+}
+
+.account-dialog p.account-error {
+  background: #fbefed;
+  color: #853d34;
+}
+
+.account-dialog p.account-status {
+  background: #edf4ee;
+  color: #315e54;
+}
