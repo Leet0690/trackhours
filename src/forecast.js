@@ -144,7 +144,10 @@ export function calculateMonthlyForecast({ month, today, rows, settings, schools
     let workDays = 0
     let actualDays = 0
     let expectedDays = 0
-    let expectedHours = 0
+    let expectedDaytimeHours = 0
+    let plannedEveningSessions = 0
+    let expectedEveningSessions = 0
+    let expectedEveningHours = 0
     for (const date of monthDates) {
       const weekday = date.getDay()
       const key = dateKey(date)
@@ -154,6 +157,7 @@ export function calculateMonthlyForecast({ month, today, rows, settings, schools
       if (!daytimePlanned && !eveningSession) continue
 
       workDays++
+      if (eveningSession) plannedEveningSessions++
       const daytimeRecorded = daytimeDates.has(key)
       const eveningRecorded = eveningDates.has(key)
       if (daytimeRecorded || eveningRecorded) actualDays++
@@ -164,10 +168,15 @@ export function calculateMonthlyForecast({ month, today, rows, settings, schools
       if (!pendingDaytime && !pendingEvening) continue
 
       expectedDays++
-      if (pendingDaytime) expectedHours += sessionForWeekday(schedule, weekday).duration
-      if (pendingEvening) expectedHours += eveningSession.duration
+      if (pendingDaytime) expectedDaytimeHours += sessionForWeekday(schedule, weekday).duration
+      if (pendingEvening) {
+        expectedEveningSessions++
+        expectedEveningHours += eveningSession.duration
+      }
     }
 
+    const projectedEveningAmount = expectedEveningHours * school.rate
+    const projectedAmount = expectedDaytimeHours * school.rate + projectedEveningAmount
     return {
       name,
       rate: school.rate,
@@ -175,10 +184,14 @@ export function calculateMonthlyForecast({ month, today, rows, settings, schools
       actualDays,
       expectedDays,
       actualHours,
-      expectedHours,
+      expectedHours: expectedDaytimeHours + expectedEveningHours,
+      plannedEveningSessions,
+      expectedEveningSessions,
+      expectedEveningHours,
       actualAmount,
-      projectedAmount: expectedHours * school.rate,
-      totalAmount: actualAmount + expectedHours * school.rate,
+      projectedEveningAmount,
+      projectedAmount,
+      totalAmount: actualAmount + projectedAmount,
       schedule,
     }
   })

@@ -199,7 +199,16 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
         const schedule = settings.schools[item.name] || defaultForecastSettings.schools[item.name]
         return <article className="panel forecast-school-card" key={item.name}>
           <div className="forecast-school-title"><span className="school-icon" style={{ background: info.soft, color: info.color }}>{item.name.slice(0, 2)}</span><div><h2>{item.name}</h2><span>{item.rate} DH / heure</span></div><div className="forecast-total">{money(item.totalAmount)}<small>estimés</small></div></div>
-          <div className="forecast-breakdown"><div><span>Jours travaillés prévus</span><b>{item.workDays}</b></div><div><span>Jours à venir comptés</span><b>{item.expectedDays}</b></div><div><span>Honoraires enregistrés</span><b>{money(item.actualAmount)}</b></div></div>
+          <div className="forecast-breakdown">
+            <div><span>Jours travaillés prévus</span><b>{item.workDays}</b></div>
+            <div><span>Jours à venir comptés</span><b>{item.expectedDays}</b></div>
+            <div><span>Honoraires enregistrés</span><b>{money(item.actualAmount)}</b></div>
+            {item.plannedEveningSessions > 0 && <div>
+              <span>Dont cours du soir à venir</span>
+              <b>{money(item.projectedEveningAmount)}</b>
+              <span>{item.expectedEveningSessions} séance{item.expectedEveningSessions > 1 ? 's' : ''} · {decimalHours.format(item.expectedEveningHours)} h</span>
+            </div>}
+          </div>
           <div className="forecast-settings"><div className="forecast-setting-title"><span><Clock3 size={14} /> Planning hebdomadaire</span>{!readOnly && <small>Activez les jours et réglez leurs heures</small>}</div><div className="weekday-picker" aria-label={`Planning hebdomadaire pour ${item.name}`}>
             {weekdayLabels.map((label, index) => {
               const day = weekdayIds[index]
