@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, CalendarOff, Clock3, Plus, Trash2, TrendingUp } from 'lucide-react'
+import { CalendarDays, CalendarOff, Clock3, Moon, Plus, Sun, Trash2, TrendingUp } from 'lucide-react'
 import { calculateMonthlyForecast, defaultForecastSettings, holidayEndDate, holidayIntersectsMonth, moroccoFixedHolidays, weekdayIds, weekdayLabels } from './forecast'
 import TimeSlotsEditor from './TimeSlotsEditor'
 import { normalizeTimeSlots, timeSlotsDuration } from './time-slots'
@@ -29,6 +29,61 @@ function HolidayDates({ holiday }) {
       <span>au <time dateTime={endDate}>{dateLabel(endDate, showYear)}</time></span>
     </>}
   </span>
+}
+
+function WeeklySlotTimes({ slots }) {
+  return <span className="weekly-slot-times">
+    {slots.map(({ start, end }) => <span className="weekly-slot-interval" key={`${start}-${end}`}>
+      <time dateTime={start}>{start}</time>
+      <span className="sr-only"> à </span>
+      <time dateTime={end}>{end}</time>
+    </span>)}
+  </span>
+}
+
+function WeeklyPlanning({ school, schedule, readOnly, onToggle, onHoursChange }) {
+  return <>
+    <div className="weekly-planning-row" data-session-type="day" role="group" aria-label={`Séances de jour à ${school}`}>
+      <span className="weekly-planning-label"><Sun size={12} aria-hidden="true" /> Jour</span>
+      <div className="weekday-picker">
+        {weekdayLabels.map((label, index) => {
+          const day = weekdayIds[index]
+          const selected = schedule.weekdays.includes(day)
+          const slots = normalizeTimeSlots(schedule.timeSlotsByDay?.[day]) ?? []
+          const hasSlots = slots.length > 0
+          const hours = hasSlots ? Number(timeSlotsDuration(slots).toFixed(2)) : schedule.hoursByDay?.[day] ?? 0
+          return <div className={selected ? 'weekday-plan selected' : 'weekday-plan'} key={day}>
+            <button type="button" className="weekday-chip" aria-pressed={selected} disabled={readOnly}
+              onClick={() => onToggle(day)}>{label}</button>
+            {selected ? <>
+              <label className="weekday-hours">
+                <input type="number" min="0" max="24" step={hasSlots ? 'any' : '0.25'} value={hours}
+                  aria-label={`${label}, heures prévues à ${school}`} disabled={readOnly || hasSlots}
+                  onChange={event => onHoursChange(day, event.target.value)}
+                  onBlur={() => { if (hours === '') onHoursChange(day, '0') }} />
+                <small>h</small>
+              </label>
+              {hasSlots && <WeeklySlotTimes slots={slots} />}
+            </> : <span className="weekday-off">—</span>}
+          </div>
+        })}
+      </div>
+    </div>
+
+    <div className="weekly-planning-row" data-session-type="evening" role="group" aria-label={`Séances du soir à ${school}`}>
+      <span className="weekly-planning-label"><Moon size={12} aria-hidden="true" /> Soir</span>
+      <ul className="weekly-evening-picker" role="list">
+        {weekdayLabels.map((label, index) => {
+          const day = weekdayIds[index]
+          const slots = normalizeTimeSlots(schedule.eveningSlotsByDay?.[day]?.slots) ?? []
+          return <li className={slots.length ? 'weekly-evening-day scheduled' : 'weekly-evening-day'} key={day}>
+            <abbr className="weekly-evening-weekday" title={fullWeekdayLabels[index]}>{label}</abbr>
+            {slots.length ? <WeeklySlotTimes slots={slots} /> : <span className="weekday-off">—</span>}
+          </li>
+        })}
+      </ul>
+    </div>
+  </>
 }
 
 function WeeklySlotsForm({ savedSlots, startDate, onSave, readOnly }) {
@@ -209,21 +264,17 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
               <span>{item.expectedEveningSessions} séance{item.expectedEveningSessions > 1 ? 's' : ''} · {decimalHours.format(item.expectedEveningHours)} h</span>
             </div>}
           </div>
-          <div className="forecast-settings"><div className="forecast-setting-title"><span><Clock3 size={14} /> Planning hebdomadaire</span>{!readOnly && <small>Activez les jours et réglez leurs heures</small>}</div><div className="weekday-picker" aria-label={`Planning hebdomadaire pour ${item.name}`}>
-            {weekdayLabels.map((label, index) => {
-              const day = weekdayIds[index]
-              const selected = schedule.weekdays.includes(day)
-              const slotHours = timeSlotsDuration(schedule.timeSlotsByDay?.[day])
-              const hasSlots = slotHours > 0
-              const hours = hasSlots ? Number(slotHours.toFixed(2)) : schedule.hoursByDay?.[day] ?? 0
-              return <div className={selected ? 'weekday-plan selected' : 'weekday-plan'} key={label}>
-                <button type="button" className="weekday-chip" aria-pressed={selected} disabled={readOnly} onClick={() => toggleWeekday(item.name, day)}>{label}</button>
-                {selected ? <label className="weekday-hours"><input type="number" min="0" max="24" step={hasSlots ? 'any' : '0.25'} value={hours} aria-label={`${label}, heures prévues à ${item.name}`} disabled={readOnly || hasSlots} onChange={event => changeHours(item.name, schedule, day, event.target.value)} onBlur={() => { if (hours === '') changeHours(item.name, schedule, day, '0') }} /><small>h</small></label> : <span className="weekday-off">—</span>}
-              </div>
-            })}
-          </div>
-          <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots) => changeWeeklySlots(item.name, schedule, day, slots)} readOnly={readOnly} />
-          <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots, from) => changeEveningSlots(item.name, schedule, day, slots, from)} readOnly={readOnly} eveningClass />
+          <div className="forecast-settings" role="group" aria-label={`Planning hebdomadaire pour ${item.name}`}>
+            <div className="forecast-setting-title"><span><Clock3 size={14} /> Planning hebdomadaire</span>{!readOnly && <small>Activez les jours et réglez leurs heures</small>}</div>
+            <WeeklyPlanning
+              school={item.name}
+              schedule={schedule}
+              readOnly={readOnly}
+              onToggle={day => toggleWeekday(item.name, day)}
+              onHoursChange={(day, value) => changeHours(item.name, schedule, day, value)}
+            />
+            <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots) => changeWeeklySlots(item.name, schedule, day, slots)} readOnly={readOnly} />
+            <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots, from) => changeEveningSlots(item.name, schedule, day, slots, from)} readOnly={readOnly} eveningClass />
           </div>
         </article>
       })}
