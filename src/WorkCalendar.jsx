@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Clock3, Pencil } from 'lucide-react'
+import { CalendarDays, CalendarOff, Check, ChevronLeft, ChevronRight, Clock3, Moon, Pencil } from 'lucide-react'
 import { getCalendarHolidays, getScheduledSession } from './forecast'
 import { formatTimeSlots } from './time-slots'
 import './work-calendar.css'
@@ -9,6 +9,7 @@ const dateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'full', time
 const hoursFormatter = new Intl.NumberFormat('fr-MA', { maximumFractionDigits: 2 })
 const dayKey = date => date.toISOString().slice(0, 10)
 const toDate = key => new Date(`${key}T12:00:00Z`)
+const sessionKey = ({ date, school, eveningClass }) => `${date}-${school}-${eveningClass === true ? 'soir' : 'jour'}`
 const keyboardDays = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
 
 function calendarCells(month, rows, settings, schools) {
@@ -27,11 +28,15 @@ function calendarCells(month, rows, settings, schools) {
   const days = Array.from({ length: end.getUTCDate() }, (_, index) => {
     const date = `${month}-${String(index + 1).padStart(2, '0')}`
     const actual = rowsByDay.get(date) ?? []
-    const confirmed = [...new Set(actual.map(row => row.school))]
+    const confirmed = [...new Map(actual.map(row => [sessionKey(row), row])).values()]
     const planned = Object.keys(schools).flatMap(school => {
-      if (confirmed.includes(school)) return []
-      const session = getScheduledSession(settings, school, date)
-      return session ? [{ ...session, school, date }] : []
+      const evening = getScheduledSession(settings, school, date, true)
+      const day = getScheduledSession(settings, school, date)
+      return [[day, false], [evening, true]].flatMap(([session, eveningClass]) => {
+        if (!session) return []
+        if (actual.some(row => row.school === school && (!evening || (row.eveningClass === true) === eveningClass))) return []
+        return [{ ...session, school, date, eveningClass, hasEveningPlan: Boolean(evening) }]
+      })
     })
 
     return { date, number: index + 1, actual, confirmed, planned, holidays: getCalendarHolidays(settings, date) }
@@ -42,8 +47,8 @@ function calendarCells(month, rows, settings, schools) {
 
 function dayLabel(day) {
   const descriptions = [
-    ...day.confirmed.map(school => `${school}, présence confirmée`),
-    ...day.planned.map(({ school }) => `${school}, séance prévue`),
+    ...day.confirmed.map(({ school, eveningClass }) => `${school}, ${eveningClass === true ? 'cours du soir confirmé' : 'présence confirmée'}`),
+    ...day.planned.map(({ school, eveningClass }) => `${school}, ${eveningClass ? 'cours du soir prévu' : 'séance prévue'}`),
     ...day.holidays.map(({ name }) => name),
   ]
   return [dateFormatter.format(toDate(day.date)), ...descriptions].join(' · ')
@@ -51,21 +56,26 @@ function dayLabel(day) {
 
 function DayMarkers({ day }) {
   return <span className="work-calendar-markers" aria-hidden="true">
-    {day.confirmed.map(school => <span key={school} className="work-calendar-marker" data-kind="worked">
-      <Check size={10} /><span>{school}</span>
-    </span>)}
-    {day.planned.map(({ school }) => <span key={school} className="work-calendar-marker" data-kind="planned">
-      <Clock3 size={10} /><span>{school}</span>
-    </span>)}
+    {[...day.confirmed.map(session => ({ session, recorded: true })), ...day.planned.map(session => ({ session, recorded: false }))]
+      .map(({ session, recorded }) => {
+        const evening = session.eveningClass === true
+        const MarkerIcon = evening ? Moon : recorded ? Check : Clock3
+        return <span key={sessionKey(session)} className="work-calendar-marker" data-kind={recorded ? 'worked' : 'planned'}>
+          <MarkerIcon size={10} /><span>{session.school}{evening ? ' soir' : ''}</span>
+        </span>
+      })}
     {day.holidays.length > 0 && <span className="work-calendar-marker" data-kind="holiday">
       <CalendarOff size={10} /><span>Fermeture</span>
     </span>}
   </span>
 }
 
-function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onConfirm, onOpenAttendance }) {
-  const [eveningClass, setEveningClass] = useState(false)
+function CalendarSession({ session, recorded, canEdit, pendingSession, saved, onConfirm, onOpenAttendance }) {
+  const [markEvening, setMarkEvening] = useState(false)
+  const evening = session.eveningClass === true
   const { school, slots, duration } = session
+  const actionLabel = evening ? `${school} · Cours du soir` : school
+  const allowEveningChoice = !recorded && canEdit && !saved && !session.hasEveningPlan
   const time = formatTimeSlots(slots)
 
   return <li className="work-calendar-session" data-kind={recorded ? 'worked' : 'planned'}>
@@ -78,29 +88,29 @@ function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onC
         {time && <span>{time}</span>}
         <span>{hoursFormatter.format(duration)} h</span>
       </div>
-      {recorded && session.eveningClass === true && <span className="attendance-evening-tag">Cours du soir</span>}
-      {!recorded && canEdit && !saved && <label className="attendance-evening-field attendance-evening-calendar">
-        <input type="checkbox" aria-label={`Cours du soir · ${school}`} checked={eveningClass}
-          onChange={event => setEveningClass(event.target.checked)} disabled={Boolean(pendingSchool)} />
+      {evening && <span className="attendance-evening-tag">Cours du soir</span>}
+      {allowEveningChoice && <label className="attendance-evening-field attendance-evening-calendar">
+        <input type="checkbox" aria-label={`Cours du soir · ${school}`} checked={markEvening}
+          onChange={event => setMarkEvening(event.target.checked)} disabled={Boolean(pendingSession)} />
         <span>Cours du soir</span>
       </label>}
     </div>
     {canEdit && (recorded ? <button
       type="button"
       className="work-calendar-edit"
-      aria-label={`Modifier la présence · ${school}`}
+      aria-label={`Modifier la présence · ${actionLabel}`}
       onClick={() => onOpenAttendance(session)}
     >
       <Pencil size={14} aria-hidden="true" />
     </button> : <button
       type="button"
       className="primary-button work-calendar-confirm"
-      aria-label={`Séance effectuée · ${school}`}
-      disabled={Boolean(pendingSchool) || saved}
-      onClick={() => onConfirm({ ...session, eveningClass })}
+      aria-label={`Séance effectuée · ${actionLabel}`}
+      disabled={Boolean(pendingSession) || saved}
+      onClick={() => onConfirm({ ...session, eveningClass: evening || (allowEveningChoice && markEvening), scheduledEvening: evening })}
     >
       <Check size={14} aria-hidden="true" />
-      {saved ? 'Enregistrée' : pendingSchool === school ? 'Enregistrement…' : 'Séance effectuée'}
+      {saved ? 'Enregistrée' : pendingSession === sessionKey(session) ? 'Enregistrement…' : 'Séance effectuée'}
     </button>)}
   </li>
 }
@@ -108,7 +118,7 @@ function CalendarSession({ session, recorded, canEdit, pendingSchool, saved, onC
 export default function WorkCalendar({ month, setMonth, rows, settings, schools, today, canEdit, onConfirm, onOpenAttendance, monthLabel }) {
   const initialDate = today.slice(0, 7) === month ? today : `${month}-01`
   const [selection, setSelection] = useState(initialDate)
-  const [pendingSchool, setPendingSchool] = useState(null)
+  const [pendingSession, setPendingSession] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const pending = useRef(false)
   const nextFocus = useRef(null)
@@ -124,7 +134,7 @@ export default function WorkCalendar({ month, setMonth, rows, settings, schools,
   }, [selectedDate])
 
   useEffect(() => {
-    if (!feedback?.awaitingRow || !rows.some(row => row.date === feedback.date && row.school === feedback.school)) return
+    if (!feedback?.awaitingRow || !rows.some(row => sessionKey(row) === sessionKey(feedback))) return
     setFeedback(current => current === feedback ? { ...current, awaitingRow: false } : current)
   }, [feedback, rows])
 
@@ -151,26 +161,31 @@ export default function WorkCalendar({ month, setMonth, rows, settings, schools,
   }
 
   async function confirmSession(session) {
-    const { school, date } = session
-    if (pending.current || !canEdit || date > today || rows.some(row => row.date === date && row.school === school)) return
+    const { school, date, eveningClass, scheduledEvening, hasEveningPlan } = session
+    const key = sessionKey({ date, school, eveningClass: scheduledEvening })
+    if (pending.current || !canEdit || date > today || rows.some(row =>
+      row.date === date && row.school === school && (!hasEveningPlan || (row.eveningClass === true) === eveningClass)
+    )) return
     pending.current = true
-    setPendingSchool(school)
+    setPendingSession(key)
     setFeedback(null)
     try {
       await onConfirm(session)
-      setFeedback({ date, school, awaitingRow: true, message: 'Présence enregistrée.' })
+      setFeedback({ date, school, eveningClass, key, awaitingRow: true, message: 'Présence enregistrée.' })
     } catch (error) {
       const alreadyRecorded = error.code === 'app/attendance-already'
       setFeedback({
         date,
         school,
+        eveningClass,
+        key,
         awaitingRow: alreadyRecorded,
         error: !alreadyRecorded,
-        message: alreadyRecorded ? 'Une présence est déjà enregistrée pour cet établissement.' : 'Impossible d’enregistrer la séance. Réessayez.',
+        message: alreadyRecorded ? 'Cette séance est déjà enregistrée.' : 'Impossible d’enregistrer la séance. Réessayez.',
       })
     } finally {
       pending.current = false
-      setPendingSchool(null)
+      setPendingSession(null)
     }
   }
 
@@ -222,6 +237,7 @@ export default function WorkCalendar({ month, setMonth, rows, settings, schools,
             <li data-kind="worked"><Check size={13} aria-hidden="true" /> Présence confirmée</li>
             <li data-kind="planned"><Clock3 size={13} aria-hidden="true" /> Séance prévue</li>
             <li data-kind="holiday"><CalendarOff size={13} aria-hidden="true" /> Fermeture</li>
+            <li><Moon size={13} aria-hidden="true" /> Cours du soir</li>
           </ul>
         </section>
 
@@ -246,11 +262,11 @@ export default function WorkCalendar({ month, setMonth, rows, settings, schools,
               onOpenAttendance={onOpenAttendance}
             />)}
             {selected.planned.map(session => <CalendarSession
-              key={`${session.date}-${session.school}`}
+              key={sessionKey(session)}
               session={session}
               canEdit={canEdit && session.date <= today}
-              pendingSchool={pendingSchool}
-              saved={dayFeedback?.school === session.school && dayFeedback.awaitingRow}
+              pendingSession={pendingSession}
+              saved={dayFeedback?.key === sessionKey(session) && dayFeedback.awaitingRow}
               onConfirm={confirmSession}
             />)}
           </ul> : <p className="work-calendar-day-empty">Aucune séance ni fermeture ce jour.</p>}

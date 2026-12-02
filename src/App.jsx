@@ -273,15 +273,16 @@ function Workspace({ account, accountFailed, sharedUid, sharedReady, pairingNoti
     setToast(editing ? 'Présence mise à jour.' : 'Présence ajoutée.')
   }
 
-  async function confirmSession({ school, date, eveningClass }) {
-    const plan = getScheduledSession(forecastSettings, school, date)
+  async function confirmSession({ school, date, eveningClass, scheduledEvening }) {
+    const eveningPlan = getScheduledSession(forecastSettings, school, date, true)
+    const plan = scheduledEvening ? eveningPlan : getScheduledSession(forecastSettings, school, date)
     if (!canEdit || attendanceState !== 'ready' || forecastState !== 'ready' || !plan || date > today()) {
       throw new Error('app/session-unavailable')
     }
     const item = { id: crypto.randomUUID(), school, date, duration: plan.duration }
     if (plan.slots.length) item.slots = plan.slots
-    if (eveningClass === true) item.eveningClass = true
-    await confirmPlannedAttendance(uid, item)
+    if (scheduledEvening || (!eveningPlan && eveningClass === true)) item.eveningClass = true
+    await confirmPlannedAttendance(uid, item, Boolean(eveningPlan))
   }
 
   function selectOutstandingMonth(value) {

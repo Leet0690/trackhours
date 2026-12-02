@@ -31,10 +31,13 @@ function HolidayDates({ holiday }) {
   </span>
 }
 
-function WeeklySlotsForm({ savedSlots, onSave, readOnly }) {
+function WeeklySlotsForm({ savedSlots, startDate, onSave, readOnly }) {
   const [draft, setDraft] = useState(null)
+  const [draftStartDate, setDraftStartDate] = useState(null)
   const [error, setError] = useState('')
   const slots = draft ?? savedSlots
+  const from = draftStartDate ?? startDate
+  const eveningClass = startDate !== undefined
   const duration = timeSlotsDuration(slots)
 
   function submit(event) {
@@ -44,39 +47,51 @@ function WeeklySlotsForm({ savedSlots, onSave, readOnly }) {
       setError('Renseignez des heures de début et de fin dans l’ordre, sans chevauchement.')
       return
     }
-    onSave(normalized)
+    onSave(normalized, from)
     setDraft(null)
+    setDraftStartDate(null)
     setError('')
   }
 
   return <form onSubmit={submit}>
-    <TimeSlotsEditor slots={slots} onChange={next => { setDraft(next); setError('') }} readOnly={readOnly} error={error} />
+    {eveningClass && (readOnly ? <p className="time-slots-summary">À partir du {dateLabel(from, true)}</p> : <label>
+      <span className="form-label">Date de début</span>
+      <input type="date" className="form-input" value={from} min="0001-01-01" max="9999-12-31"
+        required={slots.length > 0} onChange={event => setDraftStartDate(event.target.value)} />
+    </label>)}
+    <TimeSlotsEditor slots={slots} onChange={next => { setDraft(next); setError('') }} readOnly={readOnly} error={error}
+      label={eveningClass ? 'Créneaux du soir' : 'Créneaux horaires'} />
     {duration > 0 && <p className="time-slots-summary">{decimalHours.format(duration)} h par jour</p>}
-    {!readOnly && draft !== null && <button type="submit" className="primary-button weekly-time-save">Enregistrer les créneaux</button>}
+    {!readOnly && (draft !== null || draftStartDate !== null) && <button type="submit" className="primary-button weekly-time-save">
+      {eveningClass ? 'Enregistrer les cours du soir' : 'Enregistrer les créneaux'}
+    </button>}
   </form>
 }
 
-function WeeklyTimeSlots({ school, schedule, onSave, readOnly }) {
+function WeeklyTimeSlots({ school, schedule, onSave, readOnly, eveningClass = false }) {
   const [chosenDay, setChosenDay] = useState(null)
-  const activeDays = weekdayIds.filter(day => schedule.weekdays.includes(day))
-  const visibleDays = readOnly
-    ? activeDays.filter(day => normalizeTimeSlots(schedule.timeSlotsByDay?.[day])?.length)
-    : activeDays
-  const day = visibleDays.includes(chosenDay) ? chosenDay : visibleDays[0]
+  const slotsOn = day => eveningClass ? schedule.eveningSlotsByDay?.[day]?.slots : schedule.timeSlotsByDay?.[day]
+  const withSlots = day => normalizeTimeSlots(slotsOn(day))?.length > 0
+  const activeDays = eveningClass ? weekdayIds : weekdayIds.filter(day => schedule.weekdays.includes(day))
+  const visibleDays = readOnly ? activeDays.filter(withSlots) : activeDays
+  const preferredDay = eveningClass ? visibleDays.find(withSlots) : undefined
+  const day = visibleDays.includes(chosenDay) ? chosenDay : preferredDay ?? visibleDays[0]
+  const selectorId = `weekly-slots-${school}${eveningClass ? '-evening' : ''}`
 
   if (readOnly && visibleDays.length === 0) return null
 
   return <details className="weekly-time-slots">
-    <summary>Créneaux récurrents</summary>
+    <summary>{eveningClass ? 'Cours du soir récurrents' : 'Créneaux récurrents'}</summary>
     {day === undefined ? <p className="time-slots-summary">Activez un jour du planning pour ajouter ses créneaux.</p> : <>
-      <label className="form-label" htmlFor={`weekly-slots-${school}`}>Jour des créneaux</label>
-      <select className="form-input" id={`weekly-slots-${school}`} value={day} onChange={event => setChosenDay(Number(event.target.value))}>
+      <label className="form-label" htmlFor={selectorId}>{eveningClass ? 'Jour des cours du soir' : 'Jour des créneaux'}</label>
+      <select className="form-input" id={selectorId} value={day} onChange={event => setChosenDay(Number(event.target.value))}>
         {visibleDays.map(weekday => <option value={weekday} key={weekday}>{fullWeekdayLabels[weekdayIds.indexOf(weekday)]}</option>)}
       </select>
       <WeeklySlotsForm
         key={day}
-        savedSlots={normalizeTimeSlots(schedule.timeSlotsByDay?.[day]) ?? []}
-        onSave={slots => onSave(day, slots)}
+        savedSlots={normalizeTimeSlots(slotsOn(day)) ?? []}
+        startDate={eveningClass ? schedule.eveningSlotsByDay?.[day]?.from ?? today() : undefined}
+        onSave={(slots, from) => { setChosenDay(day); onSave(day, slots, from) }}
         readOnly={readOnly}
       />
     </>}
@@ -112,6 +127,13 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
     if (slots.length) timeSlotsByDay[day] = slots
     else delete timeSlotsByDay[day]
     updateSchool(name, { timeSlotsByDay })
+  }
+
+  function changeEveningSlots(name, schedule, day, slots, from) {
+    const eveningSlotsByDay = { ...schedule.eveningSlotsByDay }
+    if (slots.length) eveningSlotsByDay[day] = { from, slots }
+    else delete eveningSlotsByDay[day]
+    updateSchool(name, { eveningSlotsByDay })
   }
 
   function toggleWeekday(name, weekday) {
@@ -192,6 +214,7 @@ export default function ForecastPage({ rows, month, setMonth, schools, money, se
             })}
           </div>
           <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots) => changeWeeklySlots(item.name, schedule, day, slots)} readOnly={readOnly} />
+          <WeeklyTimeSlots school={item.name} schedule={schedule} onSave={(day, slots, from) => changeEveningSlots(item.name, schedule, day, slots, from)} readOnly={readOnly} eveningClass />
           </div>
         </article>
       })}

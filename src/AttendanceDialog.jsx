@@ -23,7 +23,7 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
   const [manual, setManual] = useState(Boolean(row))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const suggested = getScheduledSlots(settings, school, date)
+  const suggested = getScheduledSlots(settings, school, date, eveningClass)
   const hours = mode === 'slots' ? timeSlotsDuration(slots) : Number(duration)
 
   useEffect(() => {
@@ -37,9 +37,20 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
     setDate(nextDate)
     setError('')
     if (manual) return
-    const next = getScheduledSlots(settings, nextSchool, nextDate)
+    const next = getScheduledSlots(settings, nextSchool, nextDate, eveningClass)
     setSlots(next)
     setMode(next.length ? 'slots' : '1.5')
+    setDuration('1.5')
+  }
+
+  function changeEveningClass(next) {
+    setEveningClass(next)
+    setError('')
+    if (manual) return
+    const nextSlots = getScheduledSlots(settings, school, date, next)
+    if (!nextSlots.length && !(eveningClass && suggested.length)) return
+    setSlots(nextSlots)
+    setMode(nextSlots.length ? 'slots' : '1.5')
     setDuration('1.5')
   }
 
@@ -109,7 +120,7 @@ export default function AttendanceDialog({ draft, settings, schools, today, mone
       <input className="form-input" id="date" type="date" required max={today} value={date}
         onChange={event => updateContext(school, event.target.value)} disabled={saving} />
       <label className="attendance-evening-field">
-        <input type="checkbox" checked={eveningClass} onChange={event => setEveningClass(event.target.checked)} disabled={saving} />
+        <input type="checkbox" checked={eveningClass} onChange={event => changeEveningClass(event.target.checked)} disabled={saving} />
         <span>Cours du soir</span>
       </label>
       <span className="form-label">Durée ou horaires</span>

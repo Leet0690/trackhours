@@ -37,6 +37,7 @@ export function hasCustomForecastSettings(value) {
       || Object.keys(hours).length !== Object.keys(defaults.hoursByDay).length
       || Object.entries(defaults.hoursByDay).some(([day, duration]) => hours[day] !== duration)
       || Object.values(schedule.timeSlotsByDay ?? {}).some(slots => normalizeTimeSlots(slots)?.length > 0)
+      || Object.values(schedule.eveningSlotsByDay ?? {}).some(plan => normalizeTimeSlots(plan?.slots)?.length > 0)
   })
 }
 
@@ -83,10 +84,20 @@ function sessionForWeekday(schedule, weekday) {
   return { slots, duration }
 }
 
-export function getScheduledSlots(settings, school, date) {
+function eveningSessionForDate(schedule, weekday, date) {
+  const plan = schedule?.eveningSlotsByDay?.[weekday]
+  if (!plan || weekdayForDate(plan.from) === null || date < plan.from) return null
+  const slots = normalizeTimeSlots(plan.slots)
+  if (!slots?.length) return null
+  return { slots, duration: timeSlotsDuration(slots) }
+}
+
+export function getScheduledSlots(settings, school, date, eveningClass = false) {
   const day = weekdayForDate(date)
+  if (day === null) return []
   const schedule = scheduleForSchool(settings, school)
-  if (day === null || !schedule?.weekdays?.includes(day)) return []
+  if (eveningClass) return eveningSessionForDate(schedule, day, date)?.slots ?? []
+  if (!schedule?.weekdays?.includes(day)) return []
   return normalizeTimeSlots(schedule.timeSlotsByDay?.[day]) ?? []
 }
 
@@ -97,13 +108,16 @@ export function getCalendarHolidays(settings, date) {
     .filter(holiday => holiday.date <= date && date <= holidayEndDate(holiday))
 }
 
-export function getScheduledSession(settings, school, date) {
+export function getScheduledSession(settings, school, date, eveningClass = false) {
   const day = weekdayForDate(date)
+  if (day === null) return null
   const schedule = scheduleForSchool(settings, school)
-  if (day === null || !schedule?.weekdays?.includes(day)) return null
+  const session = eveningClass
+    ? eveningSessionForDate(schedule, day, date)
+    : schedule?.weekdays?.includes(day) ? sessionForWeekday(schedule, day) : null
+  if (!session || !Number.isFinite(session.duration) || session.duration <= 0) return null
   if (getCalendarHolidays(settings, date).some(holiday => holiday.school === school || holiday.school === 'Tous')) return null
-  const session = sessionForWeekday(schedule, day)
-  return Number.isFinite(session.duration) && session.duration > 0 ? session : null
+  return session
 }
 
 function dateKey(date) {
@@ -123,22 +137,42 @@ export function calculateMonthlyForecast({ month, today, rows, settings, schools
     const schoolRows = monthRows.filter(row => row.school === name)
     const actualHours = schoolRows.reduce((sum, row) => sum + Number(row.duration || 0), 0)
     const actualAmount = schoolRows.reduce((sum, row) => sum + attendanceFeeCents(row.duration || 0, school.rate), 0) / 100
-    const actualDays = new Set(schoolRows.map(row => row.date))
+    const daytimeDates = new Set(schoolRows.filter(row => row.eveningClass !== true).map(row => row.date))
+    const eveningDates = new Set(schoolRows.filter(row => row.eveningClass === true).map(row => row.date))
     const schoolHolidays = monthHolidays.filter(holiday => holiday.school === name || holiday.school === 'Tous')
-    const workDates = monthDates.filter(date => {
-      if (!schedule.weekdays.includes(date.getDay())) return false
+
+    let workDays = 0
+    let actualDays = 0
+    let expectedDays = 0
+    let expectedHours = 0
+    for (const date of monthDates) {
+      const weekday = date.getDay()
       const key = dateKey(date)
-      return !schoolHolidays.some(holiday => holiday.date <= key && key <= holidayEndDate(holiday))
-    })
-    const expectedDates = workDates.filter(date => dateKey(date) >= today && !actualDays.has(dateKey(date)))
-    const expectedDays = expectedDates.length
-    const expectedHours = expectedDates.reduce((sum, date) => sum + sessionForWeekday(schedule, date.getDay()).duration, 0)
+      if (schoolHolidays.some(holiday => holiday.date <= key && key <= holidayEndDate(holiday))) continue
+      const daytimePlanned = schedule.weekdays.includes(weekday)
+      const eveningSession = eveningSessionForDate(schedule, weekday, key)
+      if (!daytimePlanned && !eveningSession) continue
+
+      workDays++
+      const daytimeRecorded = daytimeDates.has(key)
+      const eveningRecorded = eveningDates.has(key)
+      if (daytimeRecorded || eveningRecorded) actualDays++
+      if (key < today) continue
+
+      const pendingDaytime = daytimePlanned && !daytimeRecorded && (eveningSession !== null || !eveningRecorded)
+      const pendingEvening = eveningSession !== null && !eveningRecorded
+      if (!pendingDaytime && !pendingEvening) continue
+
+      expectedDays++
+      if (pendingDaytime) expectedHours += sessionForWeekday(schedule, weekday).duration
+      if (pendingEvening) expectedHours += eveningSession.duration
+    }
 
     return {
       name,
       rate: school.rate,
-      workDays: workDates.length,
-      actualDays: workDates.filter(date => actualDays.has(dateKey(date))).length,
+      workDays,
+      actualDays,
       expectedDays,
       actualHours,
       expectedHours,

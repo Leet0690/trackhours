@@ -209,8 +209,10 @@ export async function saveAttendance(uid, item) {
   localStorage.setItem(localKey, JSON.stringify(rows))
   window.dispatchEvent(new StorageEvent('storage', { key: localKey }))
 }
-export async function confirmPlannedAttendance(uid, item) {
+export async function confirmPlannedAttendance(uid, item, separateEvening = false) {
+  const isEvening = item.eveningClass === true
   const matchesSession = row => row?.date === item.date && row.school === item.school
+    && (!separateEvening || (row.eveningClass === true) === isEvening)
   const alreadyRecorded = () => accountError('app/attendance-already')
   if (firebaseReady) {
     currentUser(uid)
@@ -218,7 +220,7 @@ export async function confirmPlannedAttendance(uid, item) {
     const existing = await getDocsFromServer(query(collectionRef, where('date', '==', item.date)))
     if (existing.docs.some(row => matchesSession(row.data()))) throw alreadyRecorded()
 
-    const marker = doc(settings(uid), `confirmation-${item.date}-${item.school}`)
+    const marker = doc(settings(uid), `confirmation-${item.date}-${item.school}${separateEvening && isEvening ? '-soir' : ''}`)
     await runTransaction(db, async transaction => {
       currentUser(uid)
       const previous = await transaction.get(marker)
